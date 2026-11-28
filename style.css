@@ -9,7 +9,7 @@ button:disabled{opacity:.45;cursor:default}
 #map,#diagram{width:100%;height:100%;display:block;touch-action:none}
 #map{cursor:grab}
 #map.dragging{cursor:grabbing}
-#diagram text{user-select:none;pointer-events:none}
+#diagram text{user-select:none;cursor:pointer}
 .station-dot{cursor:pointer}
 .station-dot .hit{fill:transparent}
 .station-dot:focus-visible .ring,.station-dot:hover .ring{stroke:#24194a;stroke-width:3}

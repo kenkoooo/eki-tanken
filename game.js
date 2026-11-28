@@ -48,11 +48,9 @@ try {
 } catch {}
 let selected, answer = '', mode = 'main', resolved = false;
 const camera = {x: 0, y: 0, scale: 1};
-let fitScale = 1, initialScale = 1, fittedWidth = 0, fittedHeight = 0;
-const bounds = [...stations.values()].reduce((box, {x,y}) => ({
-  left: Math.min(box.left,x), right: Math.max(box.right,x),
-  top: Math.min(box.top,y), bottom: Math.max(box.bottom,y)
-}), {left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity});
+let fittedWidth = 0, fittedHeight = 0;
+const palaceNorthwest = project(35.694,139.739);
+const palaceSoutheast = project(35.675,139.765);
 
 function svg(tag, attrs, parent = world) {
   const el = document.createElementNS(svgNS, tag);
@@ -108,8 +106,13 @@ for (const station of markersBySize) {
   station.group = group;
   station.hit = svg('circle',{class:'hit',r:16},group);
   station.ring = svg('circle',{class:'ring',r:6.5,stroke:station.lines[0].color,'stroke-width':2.5},group);
+  station.labelGuide = svg('line',{stroke:'#5c526b','stroke-width':1,display:'none','pointer-events':'none'},group);
   station.label = svg('text',{x:0,y:-15,'text-anchor':'middle',fill:'#2d2347',stroke:'white',
-    'stroke-width':4,'paint-order':'stroke','font-weight':900,'font-size':13},group);
+    'stroke-width':3,'paint-order':'stroke','font-weight':900,'font-size':14,
+    'data-station-id':station.id},group);
+  station.label.textContent = station.name;
+  station.labelWidth = [...station.name].reduce((width,char) => width+(/[\x00-\x7f]/.test(char) ? 9 : 14),8);
+  group.setAttribute('aria-label',station.name);
   group.addEventListener('keydown',event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openQuiz(station); }
   });
@@ -135,11 +138,72 @@ map.parentElement.append(credits);
 function updateStations() {
   for (const station of stations.values()) {
     const done = completed.has(station.id);
-    station.label.textContent = done ? station.name : '';
-    station.group.setAttribute('aria-label',done ? station.name : station.lines[0].name+'の まだ白い駅');
     station.ring.setAttribute('fill',done ? station.lines[0].color : 'white');
     const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
     station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
+  }
+}
+
+const labelDirections = [[0,-1],[0,1],[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1]];
+const labelOffsets = [0,12,26,44,68,96,136];
+
+function drawLabels() {
+  const width = map.clientWidth, height = map.clientHeight;
+  const visible = [];
+  for (const station of markersBySize) {
+    const x = camera.x+station.x*camera.scale, y = camera.y+station.y*camera.scale;
+    if (x < 0 || y < 0 || x > width || y > height) {
+      station.label.setAttribute('display','none');
+      station.labelGuide.setAttribute('display','none');
+      continue;
+    }
+    visible.push({station,x,y});
+  }
+
+  const placed = [];
+  for (const {station,x,y} of visible) {
+    const halfWidth = station.labelWidth/2, halfHeight = 10, radius = station.markerRadius;
+    let position;
+
+    // Prefer a point close to the marker, then find room farther away for dense interchanges.
+    for (const extra of labelOffsets) {
+      for (const [dx,dy] of labelDirections) {
+        const labelX = Math.max(halfWidth,Math.min(width-halfWidth,x+dx*(radius+halfWidth+5+extra)));
+        const labelY = Math.max(halfHeight,Math.min(height-halfHeight-16,y+dy*(radius+halfHeight+5+extra)));
+        const box = {left:labelX-halfWidth,right:labelX+halfWidth,top:labelY-halfHeight,bottom:labelY+halfHeight};
+        if (placed.some(other => box.left < other.right && box.right > other.left &&
+          box.top < other.bottom && box.bottom > other.top)) continue;
+        if (visible.some(marker => {
+          const nearX = Math.max(box.left,Math.min(box.right,marker.x));
+          const nearY = Math.max(box.top,Math.min(box.bottom,marker.y));
+          return Math.hypot(nearX-marker.x,nearY-marker.y) < marker.station.markerRadius;
+        })) continue;
+
+        position = {labelX,labelY,box};
+        break;
+      }
+      if (position) break;
+    }
+
+    // In small viewports keep every station name readable, even if no vacant slot is nearby.
+    const labelX = position?.labelX ?? Math.max(halfWidth,Math.min(width-halfWidth,x));
+    const labelY = position?.labelY ?? Math.max(halfHeight,Math.min(height-halfHeight-16,y-radius-halfHeight-5));
+    if (position) placed.push(position.box);
+    station.label.setAttribute('x',labelX-x);
+    station.label.setAttribute('y',labelY-y+5);
+    station.label.setAttribute('display','');
+    const dx = labelX-x, dy = labelY-y;
+    const distance = Math.hypot(dx,dy);
+    if (distance > radius+halfWidth+10) {
+      const edge = Math.min((halfWidth+2)/Math.abs(dx),(halfHeight+2)/Math.abs(dy));
+      station.labelGuide.setAttribute('x1',dx*radius/distance);
+      station.labelGuide.setAttribute('y1',dy*radius/distance);
+      station.labelGuide.setAttribute('x2',dx*(1-edge));
+      station.labelGuide.setAttribute('y2',dy*(1-edge));
+      station.labelGuide.setAttribute('display','');
+    } else {
+      station.labelGuide.setAttribute('display','none');
+    }
   }
 }
 
@@ -148,17 +212,17 @@ let pendingFrame = 0;
 function draw() {
   drawTiles();
   world.setAttribute('transform','translate('+camera.x+' '+camera.y+') scale('+camera.scale+')');
-  if (camera.scale === drawnScale) return;
-  drawnScale = camera.scale;
-  const radius = Math.max(2.75,Math.min(6.5,4.5+2*(camera.scale/initialScale-1)));
-  for (const station of stations.values()) {
-    const markerRadius = Math.max(radius,station.platformRadius*camera.scale+3);
-    station.markerRadius = markerRadius;
-    station.ring.setAttribute('r',markerRadius);
-    station.hit.setAttribute('r',Math.max(16,markerRadius+4));
-    station.label.setAttribute('y',-markerRadius-7);
-    station.group.setAttribute('transform','translate('+station.x+' '+station.y+') scale('+1/camera.scale+')');
+  if (camera.scale !== drawnScale) {
+    drawnScale = camera.scale;
+    for (const station of stations.values()) {
+      const radius = Math.max(4.5,station.platformRadius*camera.scale+3);
+      station.markerRadius = radius;
+      station.ring.setAttribute('r',radius);
+      station.hit.setAttribute('r',Math.max(16,radius+4));
+      station.group.setAttribute('transform','translate('+station.x+' '+station.y+') scale('+1/camera.scale+')');
+    }
   }
+  drawLabels();
 }
 
 function queueDraw() {
@@ -171,28 +235,22 @@ function queueDraw() {
 
 function fit() {
   const width = map.clientWidth, height = map.clientHeight;
+  const centerX = fittedWidth ? (fittedWidth/2-camera.x)/camera.scale : (palaceNorthwest[0]+palaceSoutheast[0])/2;
+  const centerY = fittedHeight ? (fittedHeight/2-camera.y)/camera.scale : (palaceNorthwest[1]+palaceSoutheast[1])/2;
   fittedWidth = width;
   fittedHeight = height;
-  fitScale = Math.min(Math.max(1,width-48)/(bounds.right-bounds.left),Math.max(1,height-48)/(bounds.bottom-bounds.top));
-  initialScale = Math.max(fitScale,Math.min(Math.max(1,width-48)/540,Math.max(1,height-48)/410));
-  const [centerX,centerY] = project(35.687,139.728);
-  camera.scale = initialScale;
-  camera.x = width/2 - centerX*camera.scale;
-  camera.y = height/2 - centerY*camera.scale;
+  camera.scale = Math.min(
+    Math.max(1,width-24)/(palaceSoutheast[0]-palaceNorthwest[0]),
+    Math.max(1,height-24)/(palaceSoutheast[1]-palaceNorthwest[1])
+  );
+  camera.x = width/2-centerX*camera.scale;
+  camera.y = height/2-centerY*camera.scale;
   draw();
 }
 new ResizeObserver(() => {
   const {clientWidth:width,clientHeight:height} = map;
   if (width && height && (width !== fittedWidth || height !== fittedHeight)) fit();
 }).observe(map);
-
-function zoom(scale, x, y, fromX = x, fromY = y) {
-  const next = Math.max(fitScale*.75,Math.min(initialScale*12,scale));
-  camera.x = x - (fromX-camera.x)*next/camera.scale;
-  camera.y = y - (fromY-camera.y)*next/camera.scale;
-  camera.scale = next;
-  queueDraw();
-}
 
 function local(event) {
   const rect = map.getBoundingClientRect();
@@ -202,6 +260,11 @@ const pointers = new Map();
 let gestureMoved = false, origin;
 map.addEventListener('click',event => {
   if (gestureMoved) return;
+  const labelId = event.target?.getAttribute('data-station-id');
+  if (labelId && stations.has(labelId)) {
+    openQuiz(stations.get(labelId));
+    return;
+  }
   const {x,y} = local(event);
   let nearest, distance = Infinity;
   for (const station of stations.values()) {
@@ -225,12 +288,7 @@ map.addEventListener('pointermove', event => {
   const old = pointers.get(event.pointerId);
   if (!old) return;
   const next = local(event);
-  const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
-  if (other) {
-    const oldSpan = Math.hypot(old.x-other.x,old.y-other.y);
-    const newSpan = Math.hypot(next.x-other.x,next.y-other.y);
-    zoom(camera.scale*(oldSpan > 1 ? newSpan/oldSpan : 1),(next.x+other.x)/2,(next.y+other.y)/2,(old.x+other.x)/2,(old.y+other.y)/2);
-  } else if (gestureMoved || Math.hypot(next.x-origin.x,next.y-origin.y) > 5) {
+  if (pointers.size === 1 && (gestureMoved || Math.hypot(next.x-origin.x,next.y-origin.y) > 5)) {
     gestureMoved = true;
     camera.x += next.x-old.x;
     camera.y += next.y-old.y;
@@ -247,8 +305,11 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
 }
 map.addEventListener('wheel',event => {
   event.preventDefault();
-  const {x,y} = local(event);
-  zoom(camera.scale*Math.exp(-event.deltaY*.002),x,y);
+  if (event.ctrlKey) return;
+  const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? map.clientHeight : 1;
+  camera.x -= event.deltaX*step;
+  camera.y -= event.deltaY*step;
+  queueDraw();
 },{passive:false});
 
 const keyboard = byId('keyboard');
