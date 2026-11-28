@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f7ff">
+<title>えきたんけん</title>
+<link rel="stylesheet" href="style.css">
+<script src="rail.js" defer></script>
+<script src="kanto.js" defer></script>
+<script src="station-routes.js" defer></script>
+<script src="station-anchors.js" defer></script>
+<script src="game.js" defer></script>
+</head>
+<body>
+<main>
+  <section class="map-card" id="map-screen" aria-label="関東の路線図">
+    <div id="map" aria-label="駅を選べる路線図">
+      <svg id="diagram" aria-label="関東の鉄道路線図"><g id="world"></g></svg>
+    </div>
+  </section>
+  <section class="quiz" id="quiz" aria-label="駅の読みかたクイズ" hidden>
+    <button id="close" aria-label="地図にもどる">×</button>
+    <div class="quiz-content">
+      <h1 id="station" tabindex="-1"></h1>
+      <div id="station-routes" role="region" aria-label="乗り入れる路線" tabindex="0"></div>
+      <div id="entry"><output id="answer" aria-label="入力した読み" aria-live="polite"></output><button id="erase" aria-label="ひと文字消す">⌫</button></div>
+      <div id="keyboard" aria-label="五十音キーボード"></div>
+      <div class="actions"><button id="hint">わかんない</button><button id="check" disabled>こたえあわせ</button></div>
+      <div id="result" hidden aria-live="polite"><strong id="result-title"></strong><p id="reading"></p><button id="again"></button></div>
+    </div>
+  </section>
+</main>
+<div id="party" aria-hidden="true"></div>
+</body>
+</html>
