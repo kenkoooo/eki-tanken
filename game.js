@@ -271,41 +271,79 @@ const voiced = {'か':'が','き':'ぎ','く':'ぐ','け':'げ','こ':'ご','さ
 const semi = {'は':'ぱ','ひ':'ぴ','ふ':'ぷ','へ':'ぺ','ほ':'ぽ'};
 const small = {'や':'ゃ','ゆ':'ゅ','よ':'ょ','つ':'っ','あ':'ぁ','い':'ぃ','う':'ぅ','え':'ぇ','お':'ぉ'};
 
+const modifiers = [
+  ['゛',voiced,'だくてん'], ['゜',semi,'はんだくてん'], ['小',small,'ちいさい文字']
+];
+const modifierButtons = [];
+const extraKana = extraKeys.flat().filter(Boolean);
+let usableKana = new Set();
+
 function renderKeyboard(focusToggle = false) {
   keyboard.replaceChildren();
+  modifierButtons.length = 0;
   for (const char of (mode === 'main' ? mainKeys : extraKeys).flat()) {
     if (!char) { keyboard.append(document.createElement('span')); continue; }
-    addKey(char, () => { if (answer.length < 32) answer += char; refreshAnswer(); });
+    const button = addKey(char, () => { if (answer.length < 32) answer += char; refreshAnswer(); });
+    button.disabled = !usableKana.has(char) && !modifiers.some(([,variants]) => usableKana.has(variants[char]));
   }
   const toggle = addKey(mode === 'main' ? 'が・ぱ・ゃ' : 'あいうえお',() => {
     mode = mode === 'main' ? 'extra' : 'main';
     renderKeyboard(true);
   },'fn');
   toggle.setAttribute('aria-pressed',String(mode === 'extra'));
-  addKey('゛',() => changeLast(voiced),'special','だくてん');
-  addKey('゜',() => changeLast(semi),'special','はんだくてん');
-  addKey('小',() => changeLast(small),'special','ちいさい文字');
+  toggle.disabled = mode === 'main' && !extraKana.some(char => usableKana.has(char));
+  for (const [label,variants,aria] of modifiers) {
+    modifierButtons.push([addKey(label,() => changeLast(variants),'special',aria),variants]);
+  }
+  refreshAnswer();
   if (focusToggle) toggle.focus();
 }
+let typingAudio;
+function playTypingSound() {
+  const AudioContext = window.AudioContext ?? window.webkitAudioContext;
+  if (!AudioContext) return;
+  try {
+    typingAudio ??= new AudioContext();
+    if (typingAudio.state === 'suspended') typingAudio.resume().catch(() => {});
+    const now = typingAudio.currentTime;
+    const tap = typingAudio.createOscillator();
+    const volume = typingAudio.createGain();
+    tap.type = 'triangle';
+    tap.frequency.setValueAtTime(740,now);
+    tap.frequency.exponentialRampToValueAtTime(300,now+.035);
+    volume.gain.setValueAtTime(.0001,now);
+    volume.gain.exponentialRampToValueAtTime(.12,now+.003);
+    volume.gain.exponentialRampToValueAtTime(.0001,now+.048);
+    tap.connect(volume).connect(typingAudio.destination);
+    tap.start(now);
+    tap.stop(now+.05);
+  } catch {}
+}
+
 function addKey(label, handler, style = '', aria = '') {
   const button = document.createElement('button');
   button.className = 'key '+style;
   button.textContent = label;
   if (aria) button.setAttribute('aria-label',aria);
-  button.onclick = handler;
+  button.onclick = () => { playTypingSound(); handler(); };
   keyboard.append(button);
   return button;
 }
-function changeLast(set) {
+function availableVariant(variants) {
   const last = answer.slice(-1);
-  const base = Object.keys(set).find(key => set[key] === last);
-  if (set[last] || base) answer = answer.slice(0,-1)+(set[last] || base);
+  const candidate = variants[last] ?? Object.keys(variants).find(key => variants[key] === last);
+  return usableKana.has(candidate) ? candidate : '';
+}
+function changeLast(variants) {
+  const next = availableVariant(variants);
+  if (next) answer = answer.slice(0,-1)+next;
   refreshAnswer();
 }
 function refreshAnswer() {
   byId('answer').textContent = answer;
   byId('check').disabled = !answer;
   byId('erase').disabled = !answer;
+  for (const [button,variants] of modifierButtons) button.disabled = !availableVariant(variants);
 }
 function showStationRoutes(station) {
   const container = byId('station-routes');
@@ -330,65 +368,78 @@ function showStationRoutes(station) {
   container.scrollTop = 0;
 }
 
+const stationKana = byId('station-kana');
+let hintTimer;
+function scheduleFurigana() {
+  window.clearTimeout(hintTimer);
+  if (!selected || resolved || !stationKana.hidden) return;
+  hintTimer = window.setTimeout(() => {
+    stationKana.textContent = selected.reading;
+    stationKana.hidden = false;
+  },5000);
+}
+for (const event of ['pointerdown','keydown','wheel','click']) {
+  byId('quiz').addEventListener(event,scheduleFurigana,{passive:true});
+}
+
 function openQuiz(station) {
   selected = station;
+  usableKana = new Set(station.reading);
   answer = '';
+  byId('celebration').replaceChildren();
   mode = 'main';
   resolved = false;
-  byId('station').textContent = station.name;
+  byId('station-name').textContent = station.name;
+  stationKana.hidden = true;
+  stationKana.textContent = '';
+  scheduleFurigana();
   byId('map-screen').hidden = true;
   byId('quiz').hidden = false;
   showStationRoutes(station);
   byId('result').hidden = true;
   byId('entry').hidden = keyboard.hidden = document.querySelector('.actions').hidden = false;
   renderKeyboard();
-  refreshAnswer();
   byId('station').focus({preventScroll:true});
   byId('quiz').scrollTop = 0;
 }
 function closeQuiz() {
   const previous = selected;
   selected = null;
+  window.clearTimeout(hintTimer);
   byId('quiz').hidden = true;
   byId('map-screen').hidden = false;
   previous?.group.focus({preventScroll:true});
 }
-function finish(hint) {
+function finish() {
   if (!selected || resolved) return;
   resolved = true;
-  const correct = !hint && answer === selected.reading;
+  window.clearTimeout(hintTimer);
+  const correct = answer === selected.reading;
   if (correct) {
     completed.add(selected.id);
     try { localStorage.setItem(saveKey, JSON.stringify([...completed])); } catch {}
     updateStations();
-    celebrate();
   }
-  byId('result-title').textContent = correct ? '🎉 せいかい！' : hint ? 'こたえは…' : 'おしい！ こたえは…';
+  byId('result-title').textContent = correct ? '🎉 せいかい！' : 'おしい！ こたえは…';
   byId('reading').textContent = selected.reading;
   byId('again').textContent = correct ? 'つぎの えきを えらぶ' : 'もういちど やる';
   byId('again').onclick = correct ? closeQuiz : () => openQuiz(selected);
   byId('entry').hidden = keyboard.hidden = document.querySelector('.actions').hidden = true;
   byId('result').hidden = false;
+  if (correct) celebrate();
   byId('again').focus({preventScroll:true});
 }
 function celebrate() {
-  const party = byId('party');
-  party.replaceChildren();
-  for (let i=0;i<32;i++) {
-    const bit = document.createElement('i');
-    bit.className = 'confetti';
-    bit.style.left = (i*37%100)+'%';
-    bit.style.background = ['#fc5978','#ffb434','#55bba1','#8b62f1'][i%4];
-    bit.style.setProperty('--drift',(i%2 ? 1 : -1)*(35+i*3)+'px');
-    bit.style.animationDelay = (i%7)*35+'ms';
-    party.append(bit);
-  }
-  window.setTimeout(() => party.replaceChildren(),1700);
+  const train = document.createElement('div');
+  train.className = 'passing-train';
+  train.style.setProperty('--train-color',selected.lines[0].color);
+  for (let i=0;i<3;i++) train.append(document.createElement('span'));
+  train.addEventListener('animationend',() => train.remove(),{once:true});
+  byId('celebration').replaceChildren(train);
 }
 byId('close').onclick = closeQuiz;
-byId('erase').onclick = () => { answer = answer.slice(0,-1); refreshAnswer(); };
-byId('hint').onclick = () => finish(true);
-byId('check').onclick = () => finish(false);
+byId('erase').onclick = () => { playTypingSound(); answer = answer.slice(0,-1); refreshAnswer(); };
+byId('check').onclick = finish;
 document.addEventListener('keydown',event => {
   if (selected && event.key === 'Escape') closeQuiz();
 });
