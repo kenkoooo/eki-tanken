@@ -426,10 +426,26 @@ function showStationRoutes(station) {
     operators.get(operator).list.append(item);
   }
   container.replaceChildren(...[...operators.values()].map(({group}) => group));
-  container.scrollTop = 0;
+  container.scrollLeft = 0;
 }
 
+const stationTitle = byId('station');
+const stationRuby = stationTitle.querySelector('ruby');
 const stationKana = byId('station-kana');
+
+function fitStationTitle() {
+  const available = stationTitle.clientWidth;
+  if (!available) return;
+  stationTitle.style.removeProperty('font-size');
+  const textWidth = Math.max(stationRuby.getBoundingClientRect().width,stationKana.getBoundingClientRect().width);
+  if (textWidth > available) {
+    const preferredSize = parseFloat(getComputedStyle(stationTitle).fontSize);
+    stationTitle.style.fontSize = Math.floor(preferredSize*(available-2)/textWidth)+'px';
+  }
+}
+new ResizeObserver(fitStationTitle).observe(byId('quiz'));
+
+
 let hintTimer;
 function scheduleFurigana() {
   window.clearTimeout(hintTimer);
@@ -437,6 +453,7 @@ function scheduleFurigana() {
   hintTimer = window.setTimeout(() => {
     stationKana.textContent = selected.reading;
     stationKana.hidden = false;
+    fitStationTitle();
   },5000);
 }
 for (const event of ['pointerdown','keydown','wheel','click']) {
@@ -456,6 +473,7 @@ function openQuiz(station) {
   scheduleFurigana();
   byId('map-screen').hidden = true;
   byId('quiz').hidden = false;
+  fitStationTitle();
   showStationRoutes(station);
   byId('result').hidden = true;
   byId('entry').hidden = keyboard.hidden = document.querySelector('.actions').hidden = false;
