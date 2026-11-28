@@ -22,12 +22,11 @@
   <section class="quiz" id="quiz" aria-label="駅の読みかたクイズ" hidden>
     <button id="close" aria-label="地図にもどる">×</button>
     <div class="quiz-content">
-      <h1 id="station" tabindex="-1"><ruby><span id="station-name"></span><rt id="station-kana" hidden></rt></ruby></h1>
+      <h1 id="station" tabindex="-1"><ruby><span id="station-name"></span><rt id="station-kana"></rt></ruby></h1>
       <div id="station-routes" role="region" aria-label="乗り入れる路線" tabindex="0"></div>
       <div id="entry"><output id="answer" aria-label="入力した読み" aria-live="polite"></output><button id="erase" aria-label="ひと文字消す">⌫</button></div>
       <div id="keyboard" aria-label="五十音キーボード"></div>
-      <div class="actions"><button id="check" disabled>こたえあわせ</button></div>
-      <div id="result" hidden aria-live="polite"><strong id="result-title"></strong><p id="reading"></p><button id="again"></button></div>
+      <div id="result" hidden aria-live="polite"><strong id="result-title">🎉 せいかい！</strong><button id="again">つぎの えきを えらぶ</button></div>
     </div>
   </section>
 </main>

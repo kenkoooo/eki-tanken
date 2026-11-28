@@ -100,6 +100,14 @@ for (const {d} of regionalPaths) {
 for (const {d,color} of regionalPaths) {
   svg('path',{...lineShape,d,stroke:color,'stroke-width':4},network);
 }
+const stationPaint = svg('defs',{},byId('diagram'));
+const rainbow = svg('linearGradient',{id:'solved-station-rainbow'},stationPaint);
+for (const [offset,color] of [
+  ['0%','#b51d55'], ['18%','#a45000'], ['35%','#897100'], ['50%','#117345'],
+  ['66%','#006a94'], ['83%','#4c46ba'], ['100%','#a72682']
+]) {
+  svg('stop',{offset,'stop-color':color},rainbow);
+}
 const markersBySize = [...stations.values()].sort((a,b) => b.platformRadius-a.platformRadius);
 for (const station of markersBySize) {
   const group = svg('g',{class:'station-dot',tabindex:0,role:'button'});
@@ -138,6 +146,7 @@ map.parentElement.append(credits);
 function updateStations() {
   for (const station of stations.values()) {
     const done = completed.has(station.id);
+    station.label.classList.toggle('station-name-solved',done);
     station.ring.setAttribute('fill',done ? station.lines[0].color : 'white');
     const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
     station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
@@ -402,9 +411,9 @@ function changeLast(variants) {
 }
 function refreshAnswer() {
   byId('answer').textContent = answer;
-  byId('check').disabled = !answer;
   byId('erase').disabled = !answer;
   for (const [button,variants] of modifierButtons) button.disabled = !availableVariant(variants);
+  if (selected && !resolved && answer === selected.reading) completeQuiz();
 }
 function showStationRoutes(station) {
   const container = byId('station-routes');
@@ -446,20 +455,6 @@ function fitStationTitle() {
 new ResizeObserver(fitStationTitle).observe(byId('quiz'));
 
 
-let hintTimer;
-function scheduleFurigana() {
-  window.clearTimeout(hintTimer);
-  if (!selected || resolved || !stationKana.hidden) return;
-  hintTimer = window.setTimeout(() => {
-    stationKana.textContent = selected.reading;
-    stationKana.hidden = false;
-    fitStationTitle();
-  },5000);
-}
-for (const event of ['pointerdown','keydown','wheel','click']) {
-  byId('quiz').addEventListener(event,scheduleFurigana,{passive:true});
-}
-
 function openQuiz(station) {
   selected = station;
   usableKana = new Set(station.reading);
@@ -468,15 +463,13 @@ function openQuiz(station) {
   mode = 'main';
   resolved = false;
   byId('station-name').textContent = station.name;
-  stationKana.hidden = true;
-  stationKana.textContent = '';
-  scheduleFurigana();
+  stationKana.textContent = station.reading;
   byId('map-screen').hidden = true;
   byId('quiz').hidden = false;
   fitStationTitle();
   showStationRoutes(station);
   byId('result').hidden = true;
-  byId('entry').hidden = keyboard.hidden = document.querySelector('.actions').hidden = false;
+  byId('entry').hidden = keyboard.hidden = false;
   renderKeyboard();
   byId('station').focus({preventScroll:true});
   byId('quiz').scrollTop = 0;
@@ -484,41 +477,39 @@ function openQuiz(station) {
 function closeQuiz() {
   const previous = selected;
   selected = null;
-  window.clearTimeout(hintTimer);
   byId('quiz').hidden = true;
   byId('map-screen').hidden = false;
   previous?.group.focus({preventScroll:true});
 }
-function finish() {
-  if (!selected || resolved) return;
+function completeQuiz() {
   resolved = true;
-  window.clearTimeout(hintTimer);
-  const correct = answer === selected.reading;
-  if (correct) {
-    completed.add(selected.id);
-    try { localStorage.setItem(saveKey, JSON.stringify([...completed])); } catch {}
-    updateStations();
-  }
-  byId('result-title').textContent = correct ? '🎉 せいかい！' : 'おしい！ こたえは…';
-  byId('reading').textContent = selected.reading;
-  byId('again').textContent = correct ? 'つぎの えきを えらぶ' : 'もういちど やる';
-  byId('again').onclick = correct ? closeQuiz : () => openQuiz(selected);
-  byId('entry').hidden = keyboard.hidden = document.querySelector('.actions').hidden = true;
+  completed.add(selected.id);
+  try { localStorage.setItem(saveKey, JSON.stringify([...completed])); } catch {}
+  updateStations();
+  byId('entry').hidden = keyboard.hidden = true;
   byId('result').hidden = false;
-  if (correct) celebrate();
+  celebrate();
   byId('again').focus({preventScroll:true});
 }
 function celebrate() {
-  const train = document.createElement('div');
-  train.className = 'passing-train';
-  train.style.setProperty('--train-color',selected.lines[0].color);
-  for (let i=0;i<3;i++) train.append(document.createElement('span'));
-  train.addEventListener('animationend',() => train.remove(),{once:true});
-  byId('celebration').replaceChildren(train);
+  const celebration = byId('celebration');
+  const colors = [selected.lines[0].color,'#1679c5','#f98c17','#77ac32','#b7357a','#6251a8','#3f9c91','#c23e49','#ddaa28','#375792'];
+  const trainCount = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : colors.length;
+  for (let i=0;i<trainCount;i++) {
+    const train = document.createElement('div');
+    train.className = 'passing-train';
+    train.style.setProperty('--train-color',colors[i]);
+    train.style.setProperty('--train-duration',(1.05+(i*3%10)*.18)+'s');
+    train.style.setProperty('--train-delay',(i*.105)+'s');
+    train.style.setProperty('--train-lane',(14+(i%5)*17)+'%');
+    for (let car=0;car<3;car++) train.append(document.createElement('span'));
+    train.addEventListener('animationend',() => train.remove(),{once:true});
+    celebration.append(train);
+  }
 }
 byId('close').onclick = closeQuiz;
 byId('erase').onclick = () => { playTypingSound(); answer = answer.slice(0,-1); refreshAnswer(); };
-byId('check').onclick = finish;
+byId('again').onclick = closeQuiz;
 document.addEventListener('keydown',event => {
   if (selected && event.key === 'Escape') closeQuiz();
 });

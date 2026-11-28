@@ -10,6 +10,15 @@ button:disabled{opacity:.45;cursor:default}
 #map{cursor:grab}
 #map.dragging{cursor:grabbing}
 #diagram text{user-select:none;cursor:pointer}
+#diagram .station-name-solved{fill:url(#solved-station-rainbow);animation:station-rainbow 3.6s ease-in-out infinite}
+@keyframes station-rainbow{
+  0%{filter:hue-rotate(0deg);transform:translateY(0)}
+  25%{filter:hue-rotate(90deg);transform:translateY(-1.5px)}
+  50%{filter:hue-rotate(180deg);transform:translateY(0)}
+  75%{filter:hue-rotate(270deg);transform:translateY(1.5px)}
+  100%{filter:hue-rotate(360deg);transform:translateY(0)}
+}
+@media(prefers-reduced-motion:reduce){#diagram .station-name-solved{animation:none}}
 .station-dot{cursor:pointer}
 .station-dot .hit{fill:transparent}
 .station-dot:focus-visible .ring,.station-dot:hover .ring{stroke:#24194a;stroke-width:3}
@@ -26,22 +35,20 @@ button:disabled{opacity:.45;cursor:default}
 .key.special{background:#f3e7ce}
 .key.fn{grid-column:span 3;font-size:clamp(14px,3vw,21px);background:#e5d7ff}
 .key[aria-pressed=true]{background:#6745cb;color:white}
-.actions{display:grid;margin:12px auto 0;max-width:560px}
-#check,#again{border-radius:13px;padding:11px 14px;min-height:48px;font-size:clamp(16px,3vw,23px)}
-#check,#again{background:var(--purple);color:white}
-#result{text-align:center;background:#eee5ff;border-radius:20px;padding:22px;margin:auto;max-width:560px}
+#again{border-radius:13px;padding:11px 14px;min-height:48px;font-size:clamp(16px,3vw,23px)}
+#again{background:var(--purple);color:white}
+#result{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;background:#eee5ff;border-radius:20px;padding:22px;margin:auto;max-width:560px}
 #result-title{font-size:clamp(23px,5vw,36px);color:var(--purple)}
-#reading{font-size:clamp(27px,6vw,48px);font-weight:900;margin:9px 0 13px}
 #celebration{position:fixed;inset:0;pointer-events:none;z-index:5;overflow:hidden}
-.passing-train{position:absolute;top:clamp(80px,27dvh,230px);left:0;display:flex;gap:5px;width:max-content;animation:train-pass 1.9s cubic-bezier(.48,.06,.57,.94) both;filter:drop-shadow(0 6px 5px #27214238)}
+.passing-train{position:absolute;top:var(--train-lane);left:0;display:flex;gap:5px;width:max-content;animation:train-pass var(--train-duration) linear var(--train-delay) both;filter:drop-shadow(0 6px 5px #27214238)}
 .passing-train span{position:relative;width:clamp(58px,15vw,98px);height:clamp(32px,7vw,48px);border:2px solid #322947;border-radius:7px;background:linear-gradient(#fff 0 66%,var(--train-color) 66% 84%,#fff 84%)}
 .passing-train span::before{content:"";position:absolute;inset:17% 11% 39%;border-radius:3px;background:repeating-linear-gradient(90deg,#404d70 0 24%,transparent 24% 34%)}
 .passing-train span::after{content:"";position:absolute;bottom:-8px;left:12%;right:12%;height:7px;background:radial-gradient(circle at 12% 30%,#322947 0 4px,transparent 5px),radial-gradient(circle at 88% 30%,#322947 0 4px,transparent 5px)}
 .passing-train span:last-child{border-top-right-radius:24px;border-bottom-right-radius:11px}
 @keyframes train-pass{from{transform:translateX(-110%)}to{transform:translateX(102vw)}}
 @keyframes train-appear{0%,100%{opacity:0}20%,85%{opacity:1}}
-@media(prefers-reduced-motion:reduce){.passing-train{left:50%;transform:translateX(-50%);animation:train-appear 1.5s linear both}}
-@media(max-height:540px) and (min-width:600px){.quiz{padding-top:12px}.quiz-content{width:min(100% - 104px,680px)}#station{font-size:clamp(30px,10dvh,55px);margin-bottom:7px}.key{min-height:32px;font-size:20px}#keyboard{gap:3px}.actions{margin-top:6px}#entry{margin-bottom:6px}#answer,#erase,#check{min-height:36px;height:36px;padding-block:4px}}
+@media(prefers-reduced-motion:reduce){.passing-train{top:27%;left:50%;transform:translateX(-50%);animation:train-appear 1.5s linear both}}
+@media(max-height:540px) and (min-width:600px){.quiz{padding-top:12px}.quiz-content{width:min(100% - 104px,680px)}#station{font-size:clamp(30px,10dvh,55px);margin-bottom:7px}.key{min-height:32px;font-size:20px}#keyboard{gap:3px}#entry{margin-bottom:6px}#answer,#erase{min-height:36px;height:36px;padding-block:4px}}
 .attribution{display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:8px;left:8px;right:8px;background:none;pointer-events:none}
 .attribution a{color:inherit;background:#ffffffd9;padding:0 2px;pointer-events:auto}
 
