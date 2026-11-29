@@ -10,6 +10,7 @@
 <script src="kanto.js" defer></script>
 <script src="station-routes.js" defer></script>
 <script src="station-anchors.js" defer></script>
+<script src="station-rides.js" defer></script>
 <script src="game.js" defer></script>
 </head>
 <body>
@@ -18,6 +19,7 @@
     <div id="map" aria-label="駅を選べる路線図">
       <svg id="diagram" aria-label="関東の鉄道路線図"><g id="world"></g></svg>
     </div>
+    <button id="next-ride" hidden></button>
   </section>
   <section class="quiz" id="quiz" aria-label="駅の読みかたクイズ" hidden>
     <button id="close" aria-label="地図にもどる">×</button>

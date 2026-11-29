@@ -66,3 +66,11 @@ button:disabled{opacity:.45;cursor:default}
 
 .keyboard-guiding .key:not(:disabled):not(.key-next){filter:brightness(.82)}
 .keyboard-guiding .key.key-next:not(:disabled){box-shadow:inset 0 0 0 2px #8c6ac6}
+
+.ride-trail,.ride-train,.ride-arrival{pointer-events:none}
+.ride-trail{stroke:var(--ride-color);stroke-width:10;stroke-linecap:round;stroke-linejoin:round;opacity:.42}
+.ride-train-stripe{stroke:var(--ride-color)}
+.ride-arrival{fill:none;stroke:var(--ride-color);stroke-width:3;animation:ride-arrived 1.65s ease-in-out infinite}
+@keyframes ride-arrived{0%,100%{opacity:.5}50%{opacity:1}}
+#next-ride{position:absolute;z-index:2;bottom:32px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);padding:10px 17px;border:2px solid white;border-radius:999px;background:var(--purple);color:white;box-shadow:0 3px 12px #34275535;font-size:clamp(15px,3vw,20px)}
+@media(prefers-reduced-motion:reduce){.ride-arrival{animation:none}}

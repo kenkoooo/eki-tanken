@@ -37,6 +37,14 @@ for (const [group,name,reading,lon,lat,color,lineName] of kanto.stations) {
   stations.set(id,{id,name,reading,x,y,platformRadius,lines:[{name:lineName,color}]});
 }
 
+const stationNeighbors = new Map();
+for (const [from,to,color,path] of stationRides) {
+  if (!stationNeighbors.has(from)) stationNeighbors.set(from,[]);
+  if (!stationNeighbors.has(to)) stationNeighbors.set(to,[]);
+  stationNeighbors.get(from).push({to,color,path,reversed:false});
+  stationNeighbors.get(to).push({to:from,color,path,reversed:true});
+}
+
 const saveKey = 'eki-tanken-v1';
 let completed = new Set();
 try {
@@ -108,6 +116,8 @@ for (const [offset,color] of [
 ]) {
   svg('stop',{offset,'stop-color':color},rainbow);
 }
+const rideTrail = svg('path',{class:'ride-trail',fill:'none','vector-effect':'non-scaling-stroke',display:'none'});
+const rideArrival = svg('circle',{class:'ride-arrival','vector-effect':'non-scaling-stroke',display:'none'});
 const markersBySize = [...stations.values()].sort((a,b) => b.platformRadius-a.platformRadius);
 for (const station of markersBySize) {
   const group = svg('g',{class:'station-dot',tabindex:0,role:'button'});
@@ -125,6 +135,98 @@ for (const station of markersBySize) {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openQuiz(station); }
   });
 }
+const rideTrain = svg('g',{class:'ride-train',display:'none'});
+svg('rect',{x:-19,y:-10,width:38,height:20,rx:7,fill:'white',stroke:'#2f2542','stroke-width':2},rideTrain);
+svg('path',{d:'M-16 4H16',stroke:'#d24c85','stroke-width':4,'stroke-linecap':'round',class:'ride-train-stripe'},rideTrain);
+for (const x of [-13,-4,5]) svg('rect',{x,y:-6,width:7,height:6,rx:1.5,fill:'#3c4c69'},rideTrain);
+svg('circle',{cx:14,cy:1,r:2,fill:'#f9bb46'},rideTrain);
+const nextRide = byId('next-ride');
+let rideFrame = 0, rideDestination;
+
+function clearRide() {
+  if (rideFrame) cancelAnimationFrame(rideFrame);
+  rideFrame = 0;
+  rideDestination = null;
+  rideTrail.setAttribute('display','none');
+  rideTrain.setAttribute('display','none');
+  rideArrival.setAttribute('display','none');
+  nextRide.hidden = true;
+}
+
+function showRideDestination() {
+  if (rideFrame) cancelAnimationFrame(rideFrame);
+  rideFrame = 0;
+  if (!rideDestination) return;
+  rideArrival.setAttribute('cx',rideDestination.x);
+  rideArrival.setAttribute('cy',rideDestination.y);
+  rideArrival.setAttribute('r',(rideDestination.markerRadius+7)/camera.scale);
+  rideArrival.removeAttribute('display');
+  nextRide.textContent = 'つぎは '+rideDestination.name;
+  nextRide.hidden = false;
+}
+
+function startRide(station) {
+  const neighbors = (stationNeighbors.get(station.id) || [])
+    .filter(({to}) => !completed.has(to))
+    .map(ride => ({...ride,destination:stations.get(ride.to)}));
+  if (!neighbors.length) return;
+  const {destination,color,path,reversed} = neighbors.reduce((best,ride) => {
+    const distance = ({destination:next}) => Math.hypot(next.x-station.x,next.y-station.y);
+    return distance(ride) < distance(best) ? ride : best;
+  });
+  const ordered = reversed ? [...path].reverse() : path;
+  const points = ordered.map(([lon,lat]) => project(lat,lon).join(','));
+  rideDestination = destination;
+  rideTrail.setAttribute('d','M'+points.join('L'));
+  rideTrail.style.setProperty('--ride-color',color);
+  rideTrain.style.setProperty('--ride-color',color);
+  rideArrival.style.setProperty('--ride-color',color);
+  rideTrail.removeAttribute('display');
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    showRideDestination();
+    return;
+  }
+
+  const length = rideTrail.getTotalLength();
+  const duration = Math.max(1100,Math.min(2600,length*24));
+  let started;
+  rideTrain.removeAttribute('display');
+  const advance = now => {
+    started ??= now;
+    const progress = Math.min(1,(now-started)/duration);
+    const position = length*(progress*progress*(3-2*progress));
+    const point = rideTrail.getPointAtLength(position);
+    const behind = rideTrail.getPointAtLength(Math.max(0,position-.6));
+    const ahead = rideTrail.getPointAtLength(Math.min(length,position+.6));
+    const angle = Math.atan2(ahead.y-behind.y,ahead.x-behind.x)*180/Math.PI;
+    rideTrain.setAttribute('transform','translate('+point.x+' '+point.y+') scale('+1/camera.scale+') rotate('+angle+')');
+
+    const x = camera.x+point.x*camera.scale, y = camera.y+point.y*camera.scale;
+    const margin = 64;
+    const panX = Math.max(margin,Math.min(map.clientWidth-margin,x))-x;
+    const panY = Math.max(margin,Math.min(map.clientHeight-margin,y))-y;
+    if (panX || panY) {
+      camera.x += panX;
+      camera.y += panY;
+      queueDraw();
+    }
+    if (progress < 1) rideFrame = requestAnimationFrame(advance);
+    else {
+      rideFrame = 0;
+      showRideDestination();
+    }
+  };
+  rideFrame = requestAnimationFrame(advance);
+}
+
+nextRide.onclick = () => {
+  if (!rideDestination) return;
+  const station = rideDestination;
+  camera.x = map.clientWidth/2-station.x*camera.scale;
+  camera.y = map.clientHeight/2-station.y*camera.scale;
+  openQuiz(station);
+};
+
 const attribution = document.createElement('a');
 attribution.href = 'https://maps.gsi.go.jp/development/ichiran.html#blank';
 attribution.target = '_blank';
@@ -303,6 +405,10 @@ map.addEventListener('pointermove', event => {
   const next = local(event);
   if (pointers.size === 1 && (gestureMoved || Math.hypot(next.x-origin.x,next.y-origin.y) > 5)) {
     gestureMoved = true;
+    if (rideFrame) {
+      rideTrain.setAttribute('display','none');
+      showRideDestination();
+    }
     camera.x += next.x-old.x;
     camera.y += next.y-old.y;
     queueDraw();
@@ -319,6 +425,10 @@ for (const type of ['pointerup','pointercancel','lostpointercapture']) {
 map.addEventListener('wheel',event => {
   event.preventDefault();
   if (event.ctrlKey) return;
+  if (rideFrame) {
+    rideTrain.setAttribute('display','none');
+    showRideDestination();
+  }
   const step = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? map.clientHeight : 1;
   camera.x -= event.deltaX*step;
   camera.y -= event.deltaY*step;
@@ -500,6 +610,7 @@ new ResizeObserver(fitStationTitle).observe(byId('quiz'));
 
 
 function openQuiz(station) {
+  clearRide();
   selected = station;
   usableKana = new Set(station.reading);
   answer = '';
@@ -527,7 +638,9 @@ function closeQuiz() {
   byId('quiz').hidden = true;
   byId('map-screen').hidden = false;
   previous?.group.focus({preventScroll:true});
+  byId('celebration').replaceChildren();
   queueDraw();
+  if (previous && resolved) startRide(previous);
 }
 function completeQuiz() {
   resolved = true;
