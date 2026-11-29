@@ -113,7 +113,7 @@ for (const station of markersBySize) {
   const group = svg('g',{class:'station-dot',tabindex:0,role:'button'});
   station.group = group;
   station.hit = svg('circle',{class:'hit',r:16},group);
-  station.ring = svg('circle',{class:'ring',r:6.5,stroke:station.lines[0].color,'stroke-width':2.5},group);
+  station.ring = svg('circle',{class:'ring',r:6.5,fill:'white',stroke:station.lines[0].color,'stroke-width':2.5},group);
   station.labelGuide = svg('line',{stroke:'#5c526b','stroke-width':1,display:'none','pointer-events':'none'},group);
   station.label = svg('text',{x:0,y:-15,'text-anchor':'middle',fill:'#2d2347',stroke:'white',
     'stroke-width':3,'paint-order':'stroke','font-weight':900,'font-size':14,
@@ -143,14 +143,21 @@ credits.className = 'attribution';
 credits.append(railCredit,readingCredit,attribution);
 map.parentElement.append(credits);
 
-function updateStations() {
-  for (const station of stations.values()) {
-    const done = completed.has(station.id);
-    station.label.classList.toggle('station-name-solved',done);
-    station.ring.setAttribute('fill',done ? station.lines[0].color : 'white');
-    const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
-    station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
-  }
+function updateMarkerSize(station) {
+  const baseRadius = Math.max(4.5,station.platformRadius*camera.scale+3);
+  const radius = station.platformRadius === 0 && completed.has(station.id) ? 6.5 : baseRadius;
+  station.markerRadius = radius;
+  station.ring.setAttribute('r',radius);
+  station.hit.setAttribute('r',Math.max(16,radius+4));
+}
+
+function updateStation(station) {
+  const done = completed.has(station.id);
+  station.label.classList.toggle('station-name-solved',done);
+  station.ring.classList.toggle('station-ring-solved',done);
+  const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
+  station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
+  updateMarkerSize(station);
 }
 
 const labelDirections = [[0,-1],[0,1],[1,0],[-1,0],[1,-1],[-1,-1],[1,1],[-1,1]];
@@ -224,10 +231,7 @@ function draw() {
   if (camera.scale !== drawnScale) {
     drawnScale = camera.scale;
     for (const station of stations.values()) {
-      const radius = Math.max(4.5,station.platformRadius*camera.scale+3);
-      station.markerRadius = radius;
-      station.ring.setAttribute('r',radius);
-      station.hit.setAttribute('r',Math.max(16,radius+4));
+      updateMarkerSize(station);
       station.group.setAttribute('transform','translate('+station.x+' '+station.y+') scale('+1/camera.scale+')');
     }
   }
@@ -480,12 +484,13 @@ function closeQuiz() {
   byId('quiz').hidden = true;
   byId('map-screen').hidden = false;
   previous?.group.focus({preventScroll:true});
+  queueDraw();
 }
 function completeQuiz() {
   resolved = true;
   completed.add(selected.id);
   try { localStorage.setItem(saveKey, JSON.stringify([...completed])); } catch {}
-  updateStations();
+  updateStation(selected);
   byId('entry').hidden = keyboard.hidden = true;
   byId('result').hidden = false;
   celebrate();
@@ -513,4 +518,4 @@ byId('again').onclick = closeQuiz;
 document.addEventListener('keydown',event => {
   if (selected && event.key === 'Escape') closeQuiz();
 });
-updateStations();
+for (const station of stations.values()) updateStation(station);
