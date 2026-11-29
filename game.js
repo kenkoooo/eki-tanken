@@ -38,11 +38,11 @@ for (const [group,name,reading,lon,lat,color,lineName] of kanto.stations) {
 }
 
 const stationNeighbors = new Map();
-for (const [from,to,color,path] of stationRides) {
+for (const [from,to,line,color,path] of stationRides) {
   if (!stationNeighbors.has(from)) stationNeighbors.set(from,[]);
   if (!stationNeighbors.has(to)) stationNeighbors.set(to,[]);
-  stationNeighbors.get(from).push({to,color,path,reversed:false});
-  stationNeighbors.get(to).push({to:from,color,path,reversed:true});
+  stationNeighbors.get(from).push({to,line,color,path,reversed:false});
+  stationNeighbors.get(to).push({to:from,line,color,path,reversed:true});
 }
 
 const saveKey = 'eki-tanken-v1';
@@ -141,12 +141,13 @@ svg('path',{d:'M-16 4H16',stroke:'#d24c85','stroke-width':4,'stroke-linecap':'ro
 for (const x of [-13,-4,5]) svg('rect',{x,y:-6,width:7,height:6,rx:1.5,fill:'#3c4c69'},rideTrain);
 svg('circle',{cx:14,cy:1,r:2,fill:'#f9bb46'},rideTrain);
 const nextRide = byId('next-ride');
-let rideFrame = 0, rideDestination;
+let rideFrame = 0, rideDestination, rideLeg, arrivingBy;
 
 function clearRide() {
   if (rideFrame) cancelAnimationFrame(rideFrame);
   rideFrame = 0;
   rideDestination = null;
+  rideLeg = null;
   rideTrail.setAttribute('display','none');
   rideTrain.setAttribute('display','none');
   rideArrival.setAttribute('display','none');
@@ -165,15 +166,20 @@ function showRideDestination() {
   nextRide.hidden = false;
 }
 
-function startRide(station) {
+function startRide(station,incoming) {
   const neighbors = (stationNeighbors.get(station.id) || [])
-    .filter(({to}) => !completed.has(to))
+    .filter(ride => incoming
+      ? ride.line === incoming.line && ride.to !== incoming.from
+      : !completed.has(ride.to))
     .map(ride => ({...ride,destination:stations.get(ride.to)}));
   if (!neighbors.length) return;
-  const {destination,color,path,reversed} = neighbors.reduce((best,ride) => {
-    const distance = ({destination:next}) => Math.hypot(next.x-station.x,next.y-station.y);
-    return distance(ride) < distance(best) ? ride : best;
-  });
+
+  const distance = ({destination}) => Math.hypot(destination.x-station.x,destination.y-station.y);
+  const {destination,line,color,path,reversed} = neighbors.reduce((best,ride) =>
+    distance(ride) < distance(best) ? ride : best);
+  if (completed.has(destination.id)) return;
+
+  rideLeg = {from:station.id,line};
   const ordered = reversed ? [...path].reverse() : path;
   const points = ordered.map(([lon,lat]) => project(lat,lon).join(','));
   rideDestination = destination;
@@ -610,6 +616,7 @@ new ResizeObserver(fitStationTitle).observe(byId('quiz'));
 
 
 function openQuiz(station) {
+  arrivingBy = station === rideDestination ? rideLeg : null;
   clearRide();
   selected = station;
   usableKana = new Set(station.reading);
@@ -634,13 +641,15 @@ function openQuiz(station) {
 }
 function closeQuiz() {
   const previous = selected;
+  const incoming = arrivingBy;
   selected = null;
+  arrivingBy = null;
   byId('quiz').hidden = true;
   byId('map-screen').hidden = false;
   previous?.group.focus({preventScroll:true});
   byId('celebration').replaceChildren();
   queueDraw();
-  if (previous && resolved) startRide(previous);
+  if (previous && resolved) startRide(previous,incoming);
 }
 function completeQuiz() {
   resolved = true;
