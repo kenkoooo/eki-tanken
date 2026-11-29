@@ -349,28 +349,33 @@ const modifiers = [
   ['゛',voiced,'だくてん'], ['゜',semi,'はんだくてん'], ['小',small,'ちいさい文字']
 ];
 const modifierButtons = [];
+const kanaButtons = [];
+const answerBox = byId('answer');
 const extraKana = extraKeys.flat().filter(Boolean);
 let usableKana = new Set();
+let pendingKana = '', guiding = false, modeButton, wrongKeyAnimation;
 
 function renderKeyboard(focusToggle = false) {
   keyboard.replaceChildren();
   modifierButtons.length = 0;
+  kanaButtons.length = 0;
   for (const char of (mode === 'main' ? mainKeys : extraKeys).flat()) {
     if (!char) { keyboard.append(document.createElement('span')); continue; }
-    const button = addKey(char, () => { if (answer.length < 32) answer += char; refreshAnswer(); });
+    const button = addKey(char,() => inputKana(char));
+    kanaButtons.push([button,char]);
     button.disabled = !usableKana.has(char) && !modifiers.some(([,variants]) => usableKana.has(variants[char]));
   }
-  const toggle = addKey(mode === 'main' ? 'が・ぱ・ゃ' : 'あいうえお',() => {
+  modeButton = addKey(mode === 'main' ? 'が・ぱ・ゃ' : 'あいうえお',() => {
     mode = mode === 'main' ? 'extra' : 'main';
     renderKeyboard(true);
   },'fn');
-  toggle.setAttribute('aria-pressed',String(mode === 'extra'));
-  toggle.disabled = mode === 'main' && !extraKana.some(char => usableKana.has(char));
+  modeButton.setAttribute('aria-pressed',String(mode === 'extra'));
+  modeButton.disabled = mode === 'main' && !extraKana.some(char => usableKana.has(char));
   for (const [label,variants,aria] of modifiers) {
-    modifierButtons.push([addKey(label,() => changeLast(variants),'special',aria),variants]);
+    modifierButtons.push([addKey(label,() => applyModifier(variants),'special',aria),variants]);
   }
   refreshAnswer();
-  if (focusToggle) toggle.focus();
+  if (focusToggle) modeButton.focus();
 }
 let typingAudio;
 function playTypingSound() {
@@ -403,20 +408,55 @@ function addKey(label, handler, style = '', aria = '') {
   keyboard.append(button);
   return button;
 }
-function availableVariant(variants) {
-  const last = answer.slice(-1);
-  const candidate = variants[last] ?? Object.keys(variants).find(key => variants[key] === last);
-  return usableKana.has(candidate) ? candidate : '';
+function canCompose(char,next) {
+  return Boolean(next) && modifiers.some(([,variants]) => variants[char] === next);
 }
-function changeLast(variants) {
-  const next = availableVariant(variants);
-  if (next) answer = answer.slice(0,-1)+next;
+
+function inputKana(char) {
+  if (!selected || resolved) return;
+  const next = selected.reading[answer.length];
+  if (char === next) {
+    acceptKana(char);
+  } else if (canCompose(char,next)) {
+    pendingKana = char;
+    guiding = true;
+    refreshAnswer();
+  } else {
+    guiding = true;
+    refreshAnswer();
+    wrongKeyAnimation?.cancel();
+    const keyframes = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? [{borderColor:'#bd3761'},{borderColor:'#dfd4fb'}]
+      : [{transform:'translateX(0)'},{transform:'translateX(-6px)'},{transform:'translateX(6px)'},
+        {transform:'translateX(-3px)'},{transform:'translateX(0)'}];
+    wrongKeyAnimation = answerBox.animate(keyframes,{duration:230,easing:'ease-out'});
+  }
+}
+
+function applyModifier(variants) {
+  const char = variants[pendingKana];
+  if (char && char === selected?.reading[answer.length]) acceptKana(char);
+}
+
+function acceptKana(char) {
+  answer += char;
+  pendingKana = '';
+  guiding = false;
   refreshAnswer();
 }
+
 function refreshAnswer() {
-  byId('answer').textContent = answer;
-  byId('erase').disabled = !answer;
-  for (const [button,variants] of modifierButtons) button.disabled = !availableVariant(variants);
+  answerBox.textContent = answer;
+  const next = selected?.reading[answer.length];
+  keyboard.classList.toggle('keyboard-guiding',guiding);
+  for (const [button,char] of kanaButtons) {
+    button.classList.toggle('key-next',char === next || (!pendingKana && canCompose(char,next)));
+  }
+  for (const [button,variants] of modifierButtons) {
+    button.disabled = !pendingKana || variants[pendingKana] !== next;
+    button.classList.toggle('key-next',!button.disabled);
+  }
+  modeButton.classList.toggle('key-next',!pendingKana && (mode === 'main' ? extraKana.includes(next) : !extraKana.includes(next)));
   if (selected && !resolved && answer === selected.reading) completeQuiz();
 }
 function showStationRoutes(station) {
@@ -463,6 +503,9 @@ function openQuiz(station) {
   selected = station;
   usableKana = new Set(station.reading);
   answer = '';
+  pendingKana = '';
+  guiding = false;
+  wrongKeyAnimation?.cancel();
   byId('celebration').replaceChildren();
   mode = 'main';
   resolved = false;
@@ -513,7 +556,6 @@ function celebrate() {
   }
 }
 byId('close').onclick = closeQuiz;
-byId('erase').onclick = () => { playTypingSound(); answer = answer.slice(0,-1); refreshAnswer(); };
 byId('again').onclick = closeQuiz;
 document.addEventListener('keydown',event => {
   if (selected && event.key === 'Escape') closeQuiz();

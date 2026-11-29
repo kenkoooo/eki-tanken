@@ -24,7 +24,7 @@ button:disabled{opacity:.45;cursor:default}
 .station-dot{cursor:pointer}
 .station-dot .hit{fill:transparent}
 .station-dot:focus-visible .ring,.station-dot:hover .ring{stroke:#24194a;stroke-width:3}
-#close,#erase{display:grid;place-items:center;width:48px;height:48px;background:white;border:1px solid var(--border);border-radius:14px;font-size:25px}
+#close{display:grid;place-items:center;width:48px;height:48px;background:white;border:1px solid var(--border);border-radius:14px;font-size:25px}
 .attribution{position:absolute;bottom:0;right:8px;font-size:10px;color:#54585a;background:#ffffffd9;padding:1px 3px}
 .quiz{position:fixed;inset:0;overflow:auto;display:flex;background:#f7f6fc;padding:max(54px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
 .quiz-content{width:min(100%,760px);margin:auto}
@@ -50,7 +50,7 @@ button:disabled{opacity:.45;cursor:default}
 @keyframes train-pass{from{transform:translateX(-110%)}to{transform:translateX(102vw)}}
 @keyframes train-appear{0%,100%{opacity:0}20%,85%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.passing-train{top:27%;left:50%;transform:translateX(-50%);animation:train-appear 1.5s linear both}}
-@media(max-height:540px) and (min-width:600px){.quiz{padding-top:12px}.quiz-content{width:min(100% - 104px,680px)}#station{font-size:clamp(30px,10dvh,55px);margin-bottom:7px}.key{min-height:32px;font-size:20px}#keyboard{gap:3px}#entry{margin-bottom:6px}#answer,#erase{min-height:36px;height:36px;padding-block:4px}}
+@media(max-height:540px) and (min-width:600px){.quiz{padding-top:12px}.quiz-content{width:min(100% - 104px,680px)}#station{font-size:clamp(30px,10dvh,55px);margin-bottom:7px}.key{min-height:32px;font-size:20px}#keyboard{gap:3px}#entry{margin-bottom:6px}#answer{min-height:36px;height:36px;padding-block:4px}}
 .attribution{display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:8px;left:8px;right:8px;background:none;pointer-events:none}
 .attribution a{color:inherit;background:#ffffffd9;padding:0 2px;pointer-events:auto}
 
@@ -63,3 +63,6 @@ button:disabled{opacity:.45;cursor:default}
 
 .key:disabled{background:#e7e6eb;color:#6c6875;opacity:.55}
 #station rt{font-size:.39em;font-weight:700;color:#5c4388}
+
+.keyboard-guiding .key:not(:disabled):not(.key-next){filter:brightness(.82)}
+.keyboard-guiding .key.key-next:not(:disabled){box-shadow:inset 0 0 0 2px #8c6ac6}
