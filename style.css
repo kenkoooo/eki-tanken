@@ -18,8 +18,11 @@ button:disabled{opacity:.45;cursor:default}
   75%{filter:hue-rotate(270deg);transform:translateY(1.5px)}
   100%{filter:hue-rotate(360deg);transform:translateY(0)}
 }
-#diagram .station-ring-solved{fill:url(#solved-station-rainbow);animation:station-ring-rainbow 3.6s linear infinite}
-@keyframes station-ring-rainbow{from{filter:hue-rotate(0deg)}to{filter:hue-rotate(360deg)}}
+#diagram .station-ring-solved{fill:url(#solved-station-bright-rainbow);stroke-width:1.4;filter:drop-shadow(0 0 2px #f881d78c);animation:station-ring-rainbow 3.6s linear infinite}
+@keyframes station-ring-rainbow{
+  from{filter:hue-rotate(0deg) drop-shadow(0 0 2px #f881d78c)}
+  to{filter:hue-rotate(360deg) drop-shadow(0 0 2px #f881d78c)}
+}
 @media(prefers-reduced-motion:reduce){#diagram .station-name-solved,#diagram .station-ring-solved{animation:none}}
 .station-dot{cursor:pointer}
 .station-dot .hit{fill:transparent}

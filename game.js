@@ -109,12 +109,15 @@ for (const {d,color} of regionalPaths) {
   svg('path',{...lineShape,d,stroke:color,'stroke-width':4},network);
 }
 const stationPaint = svg('defs',{},byId('diagram'));
-const rainbow = svg('linearGradient',{id:'solved-station-rainbow'},stationPaint);
-for (const [offset,color] of [
-  ['0%','#b51d55'], ['18%','#a45000'], ['35%','#897100'], ['50%','#117345'],
-  ['66%','#006a94'], ['83%','#4c46ba'], ['100%','#a72682']
-]) {
-  svg('stop',{offset,'stop-color':color},rainbow);
+const stationPalettes = [
+  ['solved-station-rainbow',['#d92066','#b85100','#936300','#008246','#007da8','#6543d9','#bb268e']],
+  ['solved-station-bright-rainbow',['#ff4e99','#ff963e','#ffe44f','#56ed91','#40ddeb','#8588ff','#f568db']]
+];
+for (const [id,colors] of stationPalettes) {
+  const rainbow = svg('linearGradient',{id,x2:'100%',y2:'20%'},stationPaint);
+  colors.forEach((color,index) => {
+    svg('stop',{offset:index/(colors.length-1),'stop-color':color},rainbow);
+  });
 }
 const rideTrail = svg('path',{class:'ride-trail',fill:'none','vector-effect':'non-scaling-stroke',display:'none'});
 const rideArrival = svg('circle',{class:'ride-arrival','vector-effect':'non-scaling-stroke',display:'none'});
