@@ -505,7 +505,7 @@ function renderKeyboard(focusToggle = false) {
   if (focusToggle) modeButton.focus();
 }
 let gameAudio;
-const correctTrainAudio = new Audio('correct-train.mp3');
+const correctTrainAudio = new Audio('correct-train.mp3?v=2');
 correctTrainAudio.preload = 'auto';
 
 function getGameAudio() {
