@@ -504,26 +504,105 @@ function renderKeyboard(focusToggle = false) {
   refreshAnswer();
   if (focusToggle) modeButton.focus();
 }
-let typingAudio;
-function playTypingSound() {
+let gameAudio, trainSound, wheelNoise;
+
+function getGameAudio() {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
-  if (!AudioContext) return;
+  if (!AudioContext) return null;
+  gameAudio ??= new AudioContext();
+  if (gameAudio.state === 'suspended') gameAudio.resume().catch(() => {});
+  return gameAudio;
+}
+
+function playTypingSound() {
   try {
-    typingAudio ??= new AudioContext();
-    if (typingAudio.state === 'suspended') typingAudio.resume().catch(() => {});
-    const now = typingAudio.currentTime;
-    const tap = typingAudio.createOscillator();
-    const volume = typingAudio.createGain();
+    const audio = getGameAudio();
+    if (!audio) return;
+    const now = audio.currentTime;
+    const tap = audio.createOscillator();
+    const volume = audio.createGain();
     tap.type = 'triangle';
     tap.frequency.setValueAtTime(740,now);
     tap.frequency.exponentialRampToValueAtTime(300,now+.035);
     volume.gain.setValueAtTime(.0001,now);
     volume.gain.exponentialRampToValueAtTime(.12,now+.003);
     volume.gain.exponentialRampToValueAtTime(.0001,now+.048);
-    tap.connect(volume).connect(typingAudio.destination);
+    tap.connect(volume).connect(audio.destination);
     tap.start(now);
     tap.stop(now+.05);
   } catch {}
+}
+
+function stopCorrectTrainSound() {
+  if (!trainSound) return;
+  const previous = trainSound;
+  trainSound = null;
+  previous.gain.setTargetAtTime(0,gameAudio.currentTime,.008);
+  window.setTimeout(() => previous.disconnect(),45);
+}
+
+function playCorrectTrainSound() {
+  try {
+    const audio = getGameAudio();
+    if (!audio) return;
+    stopCorrectTrainSound();
+    const start = audio.currentTime+.025;
+    const output = audio.createGain();
+    output.gain.value = .65;
+    output.connect(audio.destination);
+    trainSound = output;
+
+    // A soft two-tone horn that swells before the wheel sounds.
+    for (const [frequency,peak] of [[277,.115],[349,.065]]) {
+      const horn = audio.createOscillator();
+      const envelope = audio.createGain();
+      horn.type = 'triangle';
+      horn.frequency.setValueAtTime(frequency*.85,start);
+      horn.frequency.exponentialRampToValueAtTime(frequency,start+.18);
+      horn.frequency.exponentialRampToValueAtTime(frequency*.95,start+.52);
+      envelope.gain.setValueAtTime(.0001,start);
+      envelope.gain.exponentialRampToValueAtTime(peak,start+.14);
+      envelope.gain.exponentialRampToValueAtTime(peak*.8,start+.35);
+      envelope.gain.exponentialRampToValueAtTime(.0001,start+.56);
+      horn.connect(envelope).connect(output);
+      horn.start(start);
+      horn.stop(start+.57);
+    }
+
+    if (!wheelNoise) {
+      wheelNoise = audio.createBuffer(1,Math.ceil(audio.sampleRate*.11),audio.sampleRate);
+      const samples = wheelNoise.getChannelData(0);
+      for (let i=0;i<samples.length;i++) samples[i] = Math.random()*2-1;
+    }
+    let lastWheel;
+    for (const [offset,peak,frequency] of [
+      [.51,.24,700],[.61,.18,520],[.84,.22,660],[.94,.17,490],[1.14,.19,615],[1.24,.15,455]
+    ]) {
+      const at = start+offset;
+      const wheel = audio.createBufferSource();
+      const resonance = audio.createBiquadFilter();
+      const envelope = audio.createGain();
+      wheel.buffer = wheelNoise;
+      resonance.type = 'bandpass';
+      resonance.frequency.value = frequency;
+      resonance.Q.value = .8;
+      envelope.gain.setValueAtTime(.0001,at);
+      envelope.gain.exponentialRampToValueAtTime(peak,at+.009);
+      envelope.gain.exponentialRampToValueAtTime(.0001,at+.10);
+      wheel.connect(resonance).connect(envelope).connect(output);
+      wheel.start(at);
+      wheel.stop(at+.11);
+      lastWheel = wheel;
+    }
+    lastWheel.onended = () => {
+      if (trainSound === output) {
+        output.disconnect();
+        trainSound = null;
+      }
+    };
+  } catch {
+    stopCorrectTrainSound();
+  }
 }
 
 function addKey(label, handler, style = '', aria = '') {
@@ -651,6 +730,7 @@ function openQuiz(station) {
   byId('quiz').scrollTop = 0;
 }
 function closeQuiz() {
+  stopCorrectTrainSound();
   const previous = selected;
   const incoming = arrivingBy;
   selected = null;
@@ -678,6 +758,7 @@ function completeQuiz() {
   byId('again').focus({preventScroll:true});
 }
 function celebrate() {
+  playCorrectTrainSound();
   const celebration = byId('celebration');
   const colors = [selected.lines[0].color,'#1679c5','#f98c17','#77ac32','#b7357a','#6251a8','#3f9c91','#c23e49','#ddaa28','#375792'];
   const trainCount = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : colors.length;
