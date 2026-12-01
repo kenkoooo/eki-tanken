@@ -257,7 +257,7 @@ railCredit.rel = 'noopener';
 railCredit.textContent = '国土数値情報（鉄道）を加工';
 const readingCredit = document.createElement('a');
 readingCredit.href = 'reading-sources.html';
-readingCredit.textContent = '駅名の読みの出典';
+readingCredit.textContent = '読み・効果音の出典';
 const credits = document.createElement('div');
 credits.className = 'attribution';
 credits.append(railCredit,readingCredit,attribution);
@@ -504,7 +504,9 @@ function renderKeyboard(focusToggle = false) {
   refreshAnswer();
   if (focusToggle) modeButton.focus();
 }
-let gameAudio, trainSound, wheelNoise;
+let gameAudio;
+const correctTrainAudio = new Audio('correct-train.mp3');
+correctTrainAudio.preload = 'auto';
 
 function getGameAudio() {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
@@ -525,7 +527,7 @@ function playTypingSound() {
     tap.frequency.setValueAtTime(740,now);
     tap.frequency.exponentialRampToValueAtTime(300,now+.035);
     volume.gain.setValueAtTime(.0001,now);
-    volume.gain.exponentialRampToValueAtTime(.12,now+.003);
+    volume.gain.exponentialRampToValueAtTime(.26,now+.003);
     volume.gain.exponentialRampToValueAtTime(.0001,now+.048);
     tap.connect(volume).connect(audio.destination);
     tap.start(now);
@@ -534,75 +536,13 @@ function playTypingSound() {
 }
 
 function stopCorrectTrainSound() {
-  if (!trainSound) return;
-  const previous = trainSound;
-  trainSound = null;
-  previous.gain.setTargetAtTime(0,gameAudio.currentTime,.008);
-  window.setTimeout(() => previous.disconnect(),45);
+  correctTrainAudio.pause();
+  correctTrainAudio.currentTime = 0;
 }
 
 function playCorrectTrainSound() {
-  try {
-    const audio = getGameAudio();
-    if (!audio) return;
-    stopCorrectTrainSound();
-    const start = audio.currentTime+.025;
-    const output = audio.createGain();
-    output.gain.value = .65;
-    output.connect(audio.destination);
-    trainSound = output;
-
-    // A soft two-tone horn that swells before the wheel sounds.
-    for (const [frequency,peak] of [[277,.115],[349,.065]]) {
-      const horn = audio.createOscillator();
-      const envelope = audio.createGain();
-      horn.type = 'triangle';
-      horn.frequency.setValueAtTime(frequency*.85,start);
-      horn.frequency.exponentialRampToValueAtTime(frequency,start+.18);
-      horn.frequency.exponentialRampToValueAtTime(frequency*.95,start+.52);
-      envelope.gain.setValueAtTime(.0001,start);
-      envelope.gain.exponentialRampToValueAtTime(peak,start+.14);
-      envelope.gain.exponentialRampToValueAtTime(peak*.8,start+.35);
-      envelope.gain.exponentialRampToValueAtTime(.0001,start+.56);
-      horn.connect(envelope).connect(output);
-      horn.start(start);
-      horn.stop(start+.57);
-    }
-
-    if (!wheelNoise) {
-      wheelNoise = audio.createBuffer(1,Math.ceil(audio.sampleRate*.11),audio.sampleRate);
-      const samples = wheelNoise.getChannelData(0);
-      for (let i=0;i<samples.length;i++) samples[i] = Math.random()*2-1;
-    }
-    let lastWheel;
-    for (const [offset,peak,frequency] of [
-      [.51,.24,700],[.61,.18,520],[.84,.22,660],[.94,.17,490],[1.14,.19,615],[1.24,.15,455]
-    ]) {
-      const at = start+offset;
-      const wheel = audio.createBufferSource();
-      const resonance = audio.createBiquadFilter();
-      const envelope = audio.createGain();
-      wheel.buffer = wheelNoise;
-      resonance.type = 'bandpass';
-      resonance.frequency.value = frequency;
-      resonance.Q.value = .8;
-      envelope.gain.setValueAtTime(.0001,at);
-      envelope.gain.exponentialRampToValueAtTime(peak,at+.009);
-      envelope.gain.exponentialRampToValueAtTime(.0001,at+.10);
-      wheel.connect(resonance).connect(envelope).connect(output);
-      wheel.start(at);
-      wheel.stop(at+.11);
-      lastWheel = wheel;
-    }
-    lastWheel.onended = () => {
-      if (trainSound === output) {
-        output.disconnect();
-        trainSound = null;
-      }
-    };
-  } catch {
-    stopCorrectTrainSound();
-  }
+  stopCorrectTrainSound();
+  correctTrainAudio.play().catch(() => {});
 }
 
 function addKey(label, handler, style = '', aria = '') {
