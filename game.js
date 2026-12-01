@@ -116,14 +116,6 @@ for (const [offset,color] of [
 ]) {
   svg('stop',{offset,'stop-color':color},rainbow);
 }
-const mirrorTiles = svg('pattern',{id:'mirror-ball-tiles',width:5,height:5,patternUnits:'userSpaceOnUse'},stationPaint);
-svg('rect',{width:5,height:5,fill:'#a9b4cb'},mirrorTiles);
-svg('path',{d:'M0 0H2.4V2.4H0ZM2.6 2.6H5V5H2.6Z',fill:'#f1f4fd'},mirrorTiles);
-svg('path',{d:'M2.6 0H5V2.4H2.6ZM0 2.6H2.4V5H0Z',fill:'#7d8ba9'},mirrorTiles);
-const mirrorShade = svg('radialGradient',{id:'mirror-ball-shade',cx:'32%',cy:'26%',r:'75%'},stationPaint);
-svg('stop',{offset:'0%','stop-color':'white','stop-opacity':.72},mirrorShade);
-svg('stop',{offset:'60%','stop-color':'white','stop-opacity':0},mirrorShade);
-svg('stop',{offset:'100%','stop-color':'#32294f','stop-opacity':.56},mirrorShade);
 const rideTrail = svg('path',{class:'ride-trail',fill:'none','vector-effect':'non-scaling-stroke',display:'none'});
 const rideArrival = svg('circle',{class:'ride-arrival','vector-effect':'non-scaling-stroke',display:'none'});
 const markersBySize = [...stations.values()].sort((a,b) => b.platformRadius-a.platformRadius);
@@ -278,17 +270,9 @@ function updateMarkerSize(station) {
 function updateStation(station) {
   const done = completed.has(station.id);
   station.label.classList.toggle('station-name-solved',done);
+  station.ring.classList.toggle('station-ring-solved',done);
   const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
-  station.ring.setAttribute('stroke',done ? '#746994' : borderColor);
-  if (done && !station.mirrorBall) {
-    const radius = station.platformRadius > 0 ? 7 : 4.5;
-    const badge = svg('g',{class:'station-mirror-ball','pointer-events':'none','aria-hidden':'true'},station.group);
-    svg('circle',{r:radius,fill:'url(#mirror-ball-tiles)',stroke:'#50526e','stroke-width':.9},badge);
-    svg('circle',{r:radius-.4,fill:'url(#mirror-ball-shade)'},badge);
-    svg('path',{class:'mirror-glint',d:'M0 -3L.8 -.8L3 0L.8 .8L0 3L-.8 .8L-3 0L-.8 -.8Z',
-      transform:'translate('+radius+' '+(-radius)+')',fill:'#fff',stroke:'#777197','stroke-width':.4},badge);
-    station.mirrorBall = badge;
-  }
+  station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
   updateMarkerSize(station);
 }
 
