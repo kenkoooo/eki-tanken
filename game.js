@@ -116,6 +116,14 @@ for (const [offset,color] of [
 ]) {
   svg('stop',{offset,'stop-color':color},rainbow);
 }
+const mirrorTiles = svg('pattern',{id:'mirror-ball-tiles',width:5,height:5,patternUnits:'userSpaceOnUse'},stationPaint);
+svg('rect',{width:5,height:5,fill:'#a9b4cb'},mirrorTiles);
+svg('path',{d:'M0 0H2.4V2.4H0ZM2.6 2.6H5V5H2.6Z',fill:'#f1f4fd'},mirrorTiles);
+svg('path',{d:'M2.6 0H5V2.4H2.6ZM0 2.6H2.4V5H0Z',fill:'#7d8ba9'},mirrorTiles);
+const mirrorShade = svg('radialGradient',{id:'mirror-ball-shade',cx:'32%',cy:'26%',r:'75%'},stationPaint);
+svg('stop',{offset:'0%','stop-color':'white','stop-opacity':.72},mirrorShade);
+svg('stop',{offset:'60%','stop-color':'white','stop-opacity':0},mirrorShade);
+svg('stop',{offset:'100%','stop-color':'#32294f','stop-opacity':.56},mirrorShade);
 const rideTrail = svg('path',{class:'ride-trail',fill:'none','vector-effect':'non-scaling-stroke',display:'none'});
 const rideArrival = svg('circle',{class:'ride-arrival','vector-effect':'non-scaling-stroke',display:'none'});
 const markersBySize = [...stations.values()].sort((a,b) => b.platformRadius-a.platformRadius);
@@ -141,11 +149,21 @@ svg('path',{d:'M-16 4H16',stroke:'#d24c85','stroke-width':4,'stroke-linecap':'ro
 for (const x of [-13,-4,5]) svg('rect',{x,y:-6,width:7,height:6,rx:1.5,fill:'#3c4c69'},rideTrain);
 svg('circle',{cx:14,cy:1,r:2,fill:'#f9bb46'},rideTrain);
 const nextRide = byId('next-ride');
-let rideFrame = 0, rideDestination, rideLeg, arrivingBy;
+let rideFrame = 0, rideDestination, rideLeg, arrivingBy, advanceRide, lastRideFrame;
 
-function clearRide() {
+function pauseRide() {
   if (rideFrame) cancelAnimationFrame(rideFrame);
   rideFrame = 0;
+  lastRideFrame = undefined;
+}
+
+function resumeRide() {
+  if (advanceRide && !rideFrame) rideFrame = requestAnimationFrame(advanceRide);
+}
+
+function clearRide() {
+  pauseRide();
+  advanceRide = null;
   rideDestination = null;
   rideLeg = null;
   rideTrail.setAttribute('display','none');
@@ -155,8 +173,8 @@ function clearRide() {
 }
 
 function showRideDestination() {
-  if (rideFrame) cancelAnimationFrame(rideFrame);
-  rideFrame = 0;
+  pauseRide();
+  advanceRide = null;
   if (!rideDestination) return;
   rideArrival.setAttribute('cx',rideDestination.x);
   rideArrival.setAttribute('cy',rideDestination.y);
@@ -195,11 +213,13 @@ function startRide(station,incoming) {
 
   const length = rideTrail.getTotalLength();
   const duration = Math.max(1100,Math.min(2600,length*24));
-  let started;
+  let elapsed = 0;
   rideTrain.removeAttribute('display');
-  const advance = now => {
-    started ??= now;
-    const progress = Math.min(1,(now-started)/duration);
+  advanceRide = now => {
+    rideFrame = 0;
+    elapsed += now-(lastRideFrame ?? now);
+    lastRideFrame = now;
+    const progress = Math.min(1,elapsed/duration);
     const position = length*(progress*progress*(3-2*progress));
     const point = rideTrail.getPointAtLength(position);
     const behind = rideTrail.getPointAtLength(Math.max(0,position-.6));
@@ -216,13 +236,10 @@ function startRide(station,incoming) {
       camera.y += panY;
       queueDraw();
     }
-    if (progress < 1) rideFrame = requestAnimationFrame(advance);
-    else {
-      rideFrame = 0;
-      showRideDestination();
-    }
+    if (progress < 1) resumeRide();
+    else showRideDestination();
   };
-  rideFrame = requestAnimationFrame(advance);
+  resumeRide();
 }
 
 nextRide.onclick = () => {
@@ -252,8 +269,7 @@ credits.append(railCredit,readingCredit,attribution);
 map.parentElement.append(credits);
 
 function updateMarkerSize(station) {
-  const baseRadius = Math.max(4.5,station.platformRadius*camera.scale+3);
-  const radius = station.platformRadius === 0 && completed.has(station.id) ? 6.5 : baseRadius;
+  const radius = Math.max(4.5,station.platformRadius*camera.scale+3);
   station.markerRadius = radius;
   station.ring.setAttribute('r',radius);
   station.hit.setAttribute('r',Math.max(16,radius+4));
@@ -262,9 +278,17 @@ function updateMarkerSize(station) {
 function updateStation(station) {
   const done = completed.has(station.id);
   station.label.classList.toggle('station-name-solved',done);
-  station.ring.classList.toggle('station-ring-solved',done);
   const borderColor = station.platformRadius >= 1.5 ? '#3e3658' : station.lines[0].color;
-  station.ring.setAttribute('stroke',done ? '#fff' : borderColor);
+  station.ring.setAttribute('stroke',done ? '#746994' : borderColor);
+  if (done && !station.mirrorBall) {
+    const radius = station.platformRadius > 0 ? 7 : 4.5;
+    const badge = svg('g',{class:'station-mirror-ball','pointer-events':'none','aria-hidden':'true'},station.group);
+    svg('circle',{r:radius,fill:'url(#mirror-ball-tiles)',stroke:'#50526e','stroke-width':.9},badge);
+    svg('circle',{r:radius-.4,fill:'url(#mirror-ball-shade)'},badge);
+    svg('path',{class:'mirror-glint',d:'M0 -3L.8 -.8L3 0L.8 .8L0 3L-.8 .8L-3 0L-.8 -.8Z',
+      transform:'translate('+radius+' '+(-radius)+')',fill:'#fff',stroke:'#777197','stroke-width':.4},badge);
+    station.mirrorBall = badge;
+  }
   updateMarkerSize(station);
 }
 
@@ -617,7 +641,7 @@ new ResizeObserver(fitStationTitle).observe(byId('quiz'));
 
 function openQuiz(station) {
   arrivingBy = station === rideDestination ? rideLeg : null;
-  clearRide();
+  pauseRide();
   selected = station;
   usableKana = new Set(station.reading);
   answer = '';
@@ -649,7 +673,12 @@ function closeQuiz() {
   previous?.group.focus({preventScroll:true});
   byId('celebration').replaceChildren();
   queueDraw();
-  if (previous && resolved) startRide(previous,incoming);
+  if (previous && resolved) {
+    clearRide();
+    startRide(previous,incoming);
+  } else {
+    resumeRide();
+  }
 }
 function completeQuiz() {
   resolved = true;
