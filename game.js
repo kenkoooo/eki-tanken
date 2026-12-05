@@ -516,7 +516,7 @@ function renderKeyboard(focusToggle = false) {
   if (focusToggle) modeButton.focus();
 }
 let gameAudio;
-const correctTrainAudio = new Audio('correct-train.mp3?v=2');
+const correctTrainAudio = new Audio('correct-train.mp3?v=3');
 correctTrainAudio.preload = 'auto';
 
 function getGameAudio() {
@@ -542,7 +542,7 @@ function playTypingSound() {
     tap.frequency.setValueAtTime(740,now);
     tap.frequency.exponentialRampToValueAtTime(300,now+.035);
     volume.gain.setValueAtTime(.0001,now);
-    volume.gain.exponentialRampToValueAtTime(.208,now+.0015);
+    volume.gain.exponentialRampToValueAtTime(.26,now+.0015);
     volume.gain.exponentialRampToValueAtTime(.0001,now+.048);
     tap.connect(volume).connect(audio.destination);
     tap.start(now);
