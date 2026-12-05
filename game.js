@@ -105,10 +105,10 @@ function trackPath(chain) {
 const regionalPaths = kanto.routes.map(([, , ,chains]) => chains.map(trackPath).join(''));
 const network = svg('g',{'pointer-events':'none'});
 for (const d of regionalPaths) {
-  svg('path',{...lineShape,d,stroke:'white','stroke-width':6},network);
+  svg('path',{...lineShape,d,stroke:'white','stroke-width':4},network);
 }
 for (const d of regionalPaths) {
-  svg('path',{...lineShape,d,stroke:'#a7aab1','stroke-width':4},network);
+  svg('path',{...lineShape,d,stroke:'#a7aab1','stroke-width':2},network);
 }
 const completedNetwork = svg('g',{'pointer-events':'none'});
 
@@ -116,7 +116,7 @@ function revealCompletedTracks(stationId) {
   for (const {to,segment} of stationNeighbors.get(stationId) || []) {
     if (segment.revealed || !completed.has(to)) continue;
     const d = trackPath(segment.path);
-    svg('path',{...lineShape,d,stroke:segment.color,'stroke-width':4},completedNetwork);
+    svg('path',{...lineShape,d,stroke:segment.color,'stroke-width':6},completedNetwork);
     segment.revealed = true;
   }
 }
