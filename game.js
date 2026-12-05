@@ -522,9 +522,13 @@ correctTrainAudio.preload = 'auto';
 function getGameAudio() {
   const AudioContext = window.AudioContext ?? window.webkitAudioContext;
   if (!AudioContext) return null;
-  gameAudio ??= new AudioContext();
-  if (gameAudio.state === 'suspended') gameAudio.resume().catch(() => {});
-  return gameAudio;
+  try {
+    gameAudio ??= new AudioContext({latencyHint:'interactive'});
+    if (gameAudio.state === 'suspended') gameAudio.resume().catch(() => {});
+    return gameAudio;
+  } catch {
+    return null;
+  }
 }
 
 function playTypingSound() {
@@ -538,12 +542,15 @@ function playTypingSound() {
     tap.frequency.setValueAtTime(740,now);
     tap.frequency.exponentialRampToValueAtTime(300,now+.035);
     volume.gain.setValueAtTime(.0001,now);
-    volume.gain.exponentialRampToValueAtTime(.26,now+.003);
+    volume.gain.exponentialRampToValueAtTime(.208,now+.0015);
     volume.gain.exponentialRampToValueAtTime(.0001,now+.048);
     tap.connect(volume).connect(audio.destination);
     tap.start(now);
     tap.stop(now+.05);
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function stopCorrectTrainSound() {
@@ -561,7 +568,19 @@ function addKey(label, handler, style = '', aria = '') {
   button.className = 'key '+style;
   button.textContent = label;
   if (aria) button.setAttribute('aria-label',aria);
-  button.onclick = () => { playTypingSound(); handler(); };
+  let soundedOnPress = false;
+  button.addEventListener('pointerdown',event => {
+    soundedOnPress = event.isPrimary && event.button === 0 && !button.disabled &&
+      gameAudio?.state === 'running' && playTypingSound();
+  });
+  for (const event of ['pointercancel','keydown']) {
+    button.addEventListener(event,() => { soundedOnPress = false; });
+  }
+  button.onclick = () => {
+    if (!soundedOnPress) playTypingSound();
+    soundedOnPress = false;
+    handler();
+  };
   keyboard.append(button);
   return button;
 }
@@ -657,6 +676,7 @@ new ResizeObserver(fitStationTitle).observe(byId('quiz'));
 
 
 function openQuiz(station) {
+  getGameAudio();
   arrivingBy = station === rideDestination ? rideLeg : null;
   pauseRide();
   selected = station;
