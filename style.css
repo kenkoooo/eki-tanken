@@ -71,7 +71,7 @@ button:disabled{opacity:.45;cursor:default}
 .keyboard-guiding .key.key-next:not(:disabled){box-shadow:inset 0 0 0 2px #8c6ac6}
 
 .ride-trail,.ride-train,.ride-arrival{pointer-events:none}
-.ride-trail{stroke:var(--ride-color);stroke-width:10;stroke-linecap:round;stroke-linejoin:round;opacity:.42}
+.ride-trail{stroke:#777d89;stroke-width:10;stroke-linecap:round;stroke-linejoin:round;opacity:.42}
 .ride-train-stripe{stroke:var(--ride-color)}
 .ride-arrival{fill:none;stroke:var(--ride-color);stroke-width:3;animation:ride-arrived 1.65s ease-in-out infinite}
 @keyframes ride-arrived{0%,100%{opacity:.5}50%{opacity:1}}

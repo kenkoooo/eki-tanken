@@ -39,10 +39,11 @@ for (const [group,name,reading,lon,lat,color,lineName] of kanto.stations) {
 
 const stationNeighbors = new Map();
 for (const [from,to,line,color,path] of stationRides) {
+  const segment = {color,path,revealed:false};
   if (!stationNeighbors.has(from)) stationNeighbors.set(from,[]);
   if (!stationNeighbors.has(to)) stationNeighbors.set(to,[]);
-  stationNeighbors.get(from).push({to,line,color,path,reversed:false});
-  stationNeighbors.get(to).push({to:from,line,color,path,reversed:true});
+  stationNeighbors.get(from).push({to,line,segment,reversed:false});
+  stationNeighbors.get(to).push({to:from,line,segment,reversed:true});
 }
 
 const saveKey = 'eki-tanken-v1';
@@ -96,17 +97,28 @@ function drawTiles() {
 }
 
 const lineShape = {fill:'none','stroke-linecap':'round','stroke-linejoin':'round','vector-effect':'non-scaling-stroke'};
-const regionalPaths = kanto.routes.map(([, ,color,chains]) => ({
-  color,
-  d:chains.map(chain => 'M'+chain.map(([lon,lat]) => project(lat,lon)
-    .map(value => Math.round(value*10)/10).join(',')).join('L')).join('')
-}));
+function trackPath(chain) {
+  return 'M'+chain.map(([lon,lat]) => project(lat,lon)
+    .map(value => Math.round(value*10)/10).join(',')).join('L');
+}
+
+const regionalPaths = kanto.routes.map(([, , ,chains]) => chains.map(trackPath).join(''));
 const network = svg('g',{'pointer-events':'none'});
-for (const {d} of regionalPaths) {
+for (const d of regionalPaths) {
   svg('path',{...lineShape,d,stroke:'white','stroke-width':6},network);
 }
-for (const {d,color} of regionalPaths) {
-  svg('path',{...lineShape,d,stroke:color,'stroke-width':4},network);
+for (const d of regionalPaths) {
+  svg('path',{...lineShape,d,stroke:'#a7aab1','stroke-width':4},network);
+}
+const completedNetwork = svg('g',{'pointer-events':'none'});
+
+function revealCompletedTracks(stationId) {
+  for (const {to,segment} of stationNeighbors.get(stationId) || []) {
+    if (segment.revealed || !completed.has(to)) continue;
+    const d = trackPath(segment.path);
+    svg('path',{...lineShape,d,stroke:segment.color,'stroke-width':4},completedNetwork);
+    segment.revealed = true;
+  }
 }
 const stationPaint = svg('defs',{},byId('diagram'));
 const stationPalettes = [
@@ -188,7 +200,7 @@ function startRide(station,incoming) {
   if (!neighbors.length) return;
 
   const distance = ({destination}) => Math.hypot(destination.x-station.x,destination.y-station.y);
-  const {destination,line,color,path,reversed} = neighbors.reduce((best,ride) =>
+  const {destination,line,segment:{color,path},reversed} = neighbors.reduce((best,ride) =>
     distance(ride) < distance(best) ? ride : best);
   if (completed.has(destination.id)) return;
 
@@ -197,7 +209,6 @@ function startRide(station,incoming) {
   const points = ordered.map(([lon,lat]) => project(lat,lon).join(','));
   rideDestination = destination;
   rideTrail.setAttribute('d','M'+points.join('L'));
-  rideTrail.style.setProperty('--ride-color',color);
   rideTrain.style.setProperty('--ride-color',color);
   rideArrival.style.setProperty('--ride-color',color);
   rideTrail.removeAttribute('display');
@@ -692,6 +703,7 @@ function completeQuiz() {
   completed.add(selected.id);
   try { localStorage.setItem(saveKey, JSON.stringify([...completed])); } catch {}
   updateStation(selected);
+  revealCompletedTracks(selected.id);
   byId('entry').hidden = keyboard.hidden = true;
   byId('result').hidden = false;
   celebrate();
@@ -720,3 +732,4 @@ document.addEventListener('keydown',event => {
   if (selected && event.key === 'Escape') closeQuiz();
 });
 for (const station of stations.values()) updateStation(station);
+for (const stationId of completed) revealCompletedTracks(stationId);
